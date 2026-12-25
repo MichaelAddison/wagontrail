@@ -23,6 +23,7 @@ const KEYS := [
 var _sky := ShaderMaterial.new()
 var _haze := 1.0
 var _light := 1.0
+var _fireflies := GPUParticles3D.new()
 
 
 func _ready() -> void:
@@ -53,6 +54,42 @@ func _ready() -> void:
 		env.volumetric_fog_sky_affect = 0.0
 	environment = env
 	rain.process_material = _rain_material()
+	_make_fireflies()
+
+
+func _make_fireflies() -> void:
+	var m := ParticleProcessMaterial.new()
+	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	m.emission_box_extents = Vector3(26, 1.6, 26)
+	m.gravity = Vector3.ZERO
+	m.initial_velocity_max = 0.5
+	m.spread = 180.0
+	m.turbulence_enabled = true
+	m.turbulence_noise_strength = 0.6
+	var blink := Gradient.new()
+	blink.colors = PackedColorArray([Color(1, 0.9, 0.4, 0), Color(1, 0.9, 0.4, 1), Color(1, 0.8, 0.3, 0.1), Color(1, 0.9, 0.4, 1), Color(1, 0.9, 0.4, 0)])
+	blink.offsets = PackedFloat32Array([0.0, 0.2, 0.5, 0.75, 1.0])
+	m.color_ramp = GradientTexture1D.new()
+	m.color_ramp.gradient = blink
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.13, 0.13)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_color = Color(2.2, 2.0, 1.2)
+	mat.albedo_texture = Site.Smoke.soft_dot()
+	quad.material = mat
+	_fireflies.process_material = m
+	_fireflies.draw_pass_1 = quad
+	_fireflies.amount = 90
+	_fireflies.lifetime = 7.0
+	_fireflies.preprocess = 4.0
+	_fireflies.emitting = false
+	_fireflies.visibility_aabb = AABB(Vector3(-30, -10, -30), Vector3(60, 20, 60))
+	add_child(_fireflies)
 
 
 func _rain_material() -> ParticleProcessMaterial:
@@ -115,5 +152,9 @@ func update(delta: float, camera: Camera3D) -> void:
 	environment.fog_light_color = c[2].lerp(c[1], 0.35)
 	environment.fog_light_energy = 1.0
 	environment.fog_density = 0.00012 * _haze
+	var lit := clampf(sun.light_energy * 0.5 + 0.14, 0.0, 1.0)
+	Site.Smoke.tint = Color(lit, lit, lit).lerp(c[3], 0.25 * lit)
 	rain.emitting = Game.weather in ["rain", "storm"]
 	rain.global_position = camera.global_position + Vector3(0, 14, 0)
+	_fireflies.emitting = to_sun.y < -0.05 and not rain.emitting and Biomes.at(Game.station).scatter.grass > 500
+	_fireflies.global_position = camera.global_position

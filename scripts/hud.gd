@@ -17,8 +17,10 @@ var journal := _label(18)
 var crosshair := _label(26)
 var progress := ProgressBar.new()
 var store_open := false
+var compass := Compass.new()
 
 var _root := Control.new()
+var _shade := ColorRect.new()  # black for passing time, red for a wound
 var _log: Array = []
 var _panel: PanelContainer
 var _markup := 1.0
@@ -44,6 +46,13 @@ func _ready() -> void:
 	progress.add_theme_stylebox_override("fill", _box(Color("ffb066"), 0))
 	_root.add_child(progress)
 	progress.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_root.add_child(compass)
+	compass.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 14)
+	compass.hide()
+	_shade.color = Color(0, 0, 0, 0)
+	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_shade)
+	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	Game.message.connect(say)
 
 
@@ -72,6 +81,21 @@ func _box(color: Color, pad: int) -> StyleBoxFlat:
 	return b
 
 
+## Darkens the screen, or clears it again. Can be awaited.
+func fade(to: float, seconds: float) -> void:
+	_shade.color = Color(0, 0, 0, _shade.color.a)
+	var t := create_tween()
+	t.tween_property(_shade, "color:a", to, seconds)
+	await t.finished
+
+
+func flash() -> void:
+	if _shade.color.a > 0.0 and _shade.color.r == 0.0:
+		return
+	_shade.color = Color(0.6, 0.08, 0.05, 0.45)
+	create_tween().tween_property(_shade, "color:a", 0.0, 0.7)
+
+
 func say(text: String) -> void:
 	_log.append([text, Time.get_ticks_msec() + 9000])
 	if _log.size() > 5:
@@ -96,12 +120,15 @@ func refresh(wagon: Wagon) -> void:
 	lines = ["$%.2f" % Game.money]
 	for id: String in Game.GOODS:
 		lines.append("%s  %d" % [Game.GOODS[id].name, Game.supplies[id]])
+	for id: String in Game.FINDS:
+		if Game.supplies[id] > 0:
+			lines.append("%s  %d" % [Game.FINDS[id].name, Game.supplies[id]])
 	stores.text = "\n".join(lines)
 
 
 # --- panels -----------------------------------------------------------------
 
-func _open_panel(title: String, body: String) -> VBoxContainer:
+func _open_panel(title: String, body: String, beside := false) -> VBoxContainer:
 	close_panel()
 	_panel = PanelContainer.new()
 	_panel.add_theme_stylebox_override("panel", _box(Color(PANEL, 0.88), 32))
@@ -114,12 +141,12 @@ func _open_panel(title: String, body: String) -> VBoxContainer:
 	var text := _label(18)
 	text.text = body
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	text.custom_minimum_size.x = 620
+	text.custom_minimum_size.x = 380 if beside else 620
 	text.add_theme_color_override("font_color", DIM)
 	col.add_child(text)
 	_root.add_child(_panel)
-	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_LEFT if beside else Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE, 24 if beside else 0)
+	_panel.grow_horizontal = Control.GROW_DIRECTION_END if beside else Control.GROW_DIRECTION_BOTH
 	_panel.grow_vertical = Control.GROW_DIRECTION_BOTH
 	crosshair.hide()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -140,12 +167,55 @@ func _button(text: String, action: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.add_theme_font_size_override("font_size", 18)
-	b.pressed.connect(action)
+	if action.is_valid():
+		b.pressed.connect(action)
 	return b
 
 
+## A page of text with a button for each [label, action].
+func ask(title: String, text: String, options: Array, beside := false) -> void:
+	var col := _open_panel(title, text, beside)
+	for option: Array in options:
+		col.add_child(_button(option[0], option[1]))
+	col.get_child(2).grab_focus()
+
+
+## What the party has found, with a gap for every diary page still out there.
+func show_journal(done: Callable) -> void:
+	var kinds := {}
+	for kind: String in Game.visited.values():
+		kinds[kind] = kinds.get(kind, 0) + 1
+	var lines := ["%d of %d pages of Ruth Tolliver's diary." % [Game.pages.size(), Story.PAGES.size()]]
+	lines.append("%d places visited%s" % [Game.visited.size(), "." if kinds.is_empty() else ": " + ", ".join(kinds.keys().map(func(k: String) -> String: return "%s %d" % [Sites.KINDS[k].name.to_lower(), kinds[k]])) + "."])
+	if not Game.tally.is_empty():
+		lines.append("Taken: " + ", ".join(Game.tally.keys().map(func(k: String) -> String: return "%s %d" % [k, Game.tally[k]])) + ".")
+	if Game.carved > 0:
+		lines.append("Your names are cut in the rock at %d place%s." % [Game.carved, "" if Game.carved == 1 else "s"])
+	if Game.dog:
+		lines.append("Button is with you.")
+	var col := _open_panel("Journal", "\n".join(lines))
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 8)
+	col.add_child(grid)
+	for i in Story.PAGES.size():
+		var page: Dictionary = Story.PAGES[i]
+		var found := Game.pages.has(i)
+		var b := _button("%d.  %s" % [i + 1, page.title if found else "missing, near mile %d" % roundi(page.station / Trail.MILE)], func() -> void:
+			ask(page.title, page.text, [["Back", func() -> void: show_journal(done)]]))
+		b.disabled = not found
+		b.custom_minimum_size.x = 306
+		grid.add_child(b)
+	var shut := _button("Close", func() -> void:
+		close_panel()
+		done.call())
+	col.add_child(shut)
+	shut.grab_focus()
+
+
 func show_title() -> void:
-	var col := _open_panel("Fjord", "Independence, Missouri. April 1850. Two thousand miles of open country lie between your family and a new life in Oregon City.\n\nW/S  drive      A/D  steer      Shift  change pace      T  long haul\nE  leave or board the wagon      F  gather      Left click  fire rifle\nR  repair      H  treat the sick      B  trade at a fort      F5  save\nMouse looks, wheel zooms, Esc frees the pointer.")
+	var col := _open_panel("Fjord", "Independence, Missouri. April 1850. Two thousand miles of open country lie between your family and a new life in Oregon City.\n\nThe oxen walk on by themselves. You guide them.\n\nA/D or Left/Right  steer      Shift  change pace      Space  stop or go\nT  long haul      S  back up      E  leave or board the wagon\n\nOn foot, the land is yours for 500 feet either side of the road.\nW/A/S/D  walk      Shift  run      C  crouch      F  gather, talk, search\nRight click  aim      Left click  fire      G  make camp      Q  lantern\n\nJ  journal      R  repair      H  treat the sick      B  trade at a fort      F5  save\nMouse looks, wheel zooms, Esc frees the pointer.")
 	var start := _button("Outfit a new wagon", func() -> void:
 		close_panel()
 		begin.emit(false))
@@ -160,7 +230,7 @@ func show_title() -> void:
 func show_ending(won: bool) -> void:
 	var alive := Game.alive().size()
 	var col := _open_panel("Oregon City" if won else "The trail ends here",
-		"%s. %d of %d in your party made it to a new life in Oregon." % [Game.date_text(), alive, Game.party.size()] if won
+		("%s. %d of %d in your party made it to a new life in Oregon." % [Game.date_text(), alive, Game.party.size()] + Story.epilogue(Game.pages.size(), Game.dog)) if won
 		else "%s. Your party rests beside the trail, %.0f miles from Independence." % [Game.date_text(), Game.station / Trail.MILE])
 	col.add_child(_button("Begin again", func() -> void:
 		close_panel()
@@ -201,6 +271,13 @@ func show_store(place: String, markup: float) -> void:
 			Game.sell(id)
 			update.call()))
 	update.call()
+	if Game.supplies.hides > 0:
+		var pelts := _button("Sell %s for $%.2f" % [Game.amount("hides", Game.supplies.hides), Game.supplies.hides * Game.HIDE_PRICE], Callable())
+		pelts.pressed.connect(func() -> void:
+			Game.sell_hides()
+			pelts.hide()
+			update.call())
+		col.add_child(pelts)
 	var done := _button("Take the reins", func() -> void:
 		store_open = false
 		close_panel()
