@@ -434,6 +434,11 @@ func _test_long_haul() -> void:
 			break
 	check(absf(_main.wagon.station - beacon.s) < 8.0, "and Space pulls up beside it (%.1f m off)" % absf(_main.wagon.station - beacon.s))
 	check(_main.wagon.global_basis.y.y > 0.9, "lands upright")
+	_main.go_to(700_000.0)
+	_main.wagon.set_hauling(true)
+	_main.wagon.station += 5000.0
+	_main.wagon.set_hauling(false)
+	check(await settle() < 0.6, "stops on solid ground, even where no land has been built yet")
 
 
 ## Runs an action where real key presses and clicks arrive: before the physics
@@ -505,23 +510,25 @@ func _test_dev_keys() -> void:
 	check(wagon.global_basis.y.y > 0.9 and absf(wagon.global_position.y - Trail.height_under(wagon.global_position, wagon.station)) < 0.6, "and lands on the road")
 	await tap(KEY_F3)
 	var top := 0.0
-	var blind := 0
 	for i in 1200:
 		await ticks(1)
 		Game.broken = false
 		if not wagon.hauling:  # something happened on the way
 			await tap(KEY_F3)
 		top = maxf(top, wagon.haul_speed)
-		if not _main.world.has_ground(int(wagon.station / TerrainBuilder.CHUNK)):
-			blind += 1
 	check(absf(top * 2.23694 - 500.0) < 1.0, "F3 goes 500 mph, even in a storm (%.0f)" % (top * 2.23694))
-	check(blind == 0, "the land keeps up (%d frames without ground)" % blind)
 	if not wagon.rushing:
 		await tap(KEY_F3)
 		await ticks(60)
 	await tap(KEY_F3)
 	await ticks(240)
 	check(not wagon.hauling and not wagon.rushing and wagon.speed() < 8.0, "F3 again slows to a walk")
+	# This test runs far faster than real time, so time the building instead.
+	var start := Time.get_ticks_usec()
+	for i in 5:
+		TerrainBuilder.chunk(3000 + i)
+	var took := (Time.get_ticks_usec() - start) / 5.0e6
+	check(took < TerrainBuilder.CHUNK / Wagon.RUSH_SPEED * 0.5, "land is built faster than it is crossed (%.0f ms a chunk)" % (took * 1000.0))
 	press("long_haul")
 	await ticks(900)
 	check(wagon.haul_speed <= Wagon.HAUL_SPEED, "and long haul is its usual speed")

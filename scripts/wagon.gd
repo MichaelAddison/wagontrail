@@ -26,6 +26,7 @@ const WHEELS := {"WheelFL": "FrontLeft", "WheelFR": "FrontRight", "WheelRL": "Re
 
 ## With someone at the reins the oxen walk on by themselves. Without, they stop.
 var driven := true
+var world: World
 ## The driver has called the team to a stop.
 var halted := false
 ## False while the driver is off exploring on foot.
@@ -138,6 +139,8 @@ func set_hauling(on: bool) -> void:
 		freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
 		freeze = true
 	else:
+		if world:
+			world.make_ready(station)
 		var ahead := -global_basis.z
 		_put(_on_road(station, lateral, 0.15))
 		freeze = false

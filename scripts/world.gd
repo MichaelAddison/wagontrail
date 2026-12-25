@@ -90,6 +90,16 @@ func reset(s: float) -> void:
 	update(s)
 
 
+## Makes the ground at s solid now, building it here if the threads are behind.
+## Anything about to be handed to the physics engine needs this first.
+func make_ready(s: float) -> void:
+	for at: float in [s - 30.0, s + 30.0]:
+		var i := int(clampf(at, 0.0, Trail.length) / TerrainBuilder.CHUNK)
+		if not _surfaces.has(i):
+			_add_chunk(TerrainBuilder.chunk(i), age)
+		_make_solid(i)
+
+
 func is_ready() -> bool:
 	return not _ring_busy.has(true) and not _chunks.values().has(null)
 
@@ -218,7 +228,7 @@ func _surface(data: Dictionary) -> MeshInstance3D:
 
 
 func _add_chunk(data: Dictionary, at_age: int) -> void:
-	if at_age != age:
+	if at_age != age or _surfaces.has(data.index):
 		return
 	var i: int = data.index
 	var root := Node3D.new()

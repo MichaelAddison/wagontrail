@@ -42,6 +42,7 @@ func _ready() -> void:
 	player.camera = camera
 	player.world = world
 	camera.world = world
+	wagon.world = world
 	dog.world = world
 	dog.player = player
 	dog.wagon = wagon
