@@ -1,0 +1,26 @@
+# Store and check out text with LF everywhere, so Windows, Mac and Linux agree.
+* text=auto eol=lf
+
+# Never touch or try to merge these.
+*.bin binary
+*.glb binary
+*.blend binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.exr binary
+*.hdr binary
+*.ico binary
+*.ogg binary
+*.wav binary
+*.mp3 binary
+*.ttf binary
+*.otf binary
+*.res binary
+*.scn binary
+
+# Generated, so collapsed in GitHub diffs.
+*.import linguist-generated=true
+*.uid linguist-generated=true
+*.gd linguist-language=GDScript

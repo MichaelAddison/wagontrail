@@ -1,0 +1,183 @@
+{
+ "step": 100.0,
+ "length": 3492200.0,
+ "terrain": {
+  "x0": -2112000.0,
+  "y0": 1696000.0,
+  "tiles_x": 144,
+  "tiles_y": 71,
+  "tile": 64,
+  "cell": 250.0,
+  "unit": 0.1,
+  "base": -100.0
+ },
+ "landmarks": [
+  {
+   "id": "independence",
+   "name": "Independence, Missouri",
+   "station": 100.0,
+   "x": 135776.5,
+   "y": 1786252.7
+  },
+  {
+   "id": "alcove_spring",
+   "name": "Alcove Spring",
+   "station": 303500.0,
+   "x": -57659.2,
+   "y": 1859058.3
+  },
+  {
+   "id": "fort_kearny",
+   "name": "Fort Kearny",
+   "station": 574900.0,
+   "x": -252023.4,
+   "y": 1962940.4
+  },
+  {
+   "id": "chimney_rock",
+   "name": "Chimney Rock",
+   "station": 1022400.0,
+   "x": -606468.2,
+   "y": 2101209.2
+  },
+  {
+   "id": "scotts_bluff",
+   "name": "Scotts Bluff",
+   "station": 1060700.0,
+   "x": -634870.4,
+   "y": 2118178.9
+  },
+  {
+   "id": "fort_laramie",
+   "name": "Fort Laramie",
+   "station": 1154400.0,
+   "x": -699199.3,
+   "y": 2165723.2
+  },
+  {
+   "id": "independence_rock",
+   "name": "Independence Rock",
+   "station": 1452100.0,
+   "x": -907219.6,
+   "y": 2219305.2
+  },
+  {
+   "id": "south_pass",
+   "name": "South Pass",
+   "station": 1627800.0,
+   "x": -1053513.9,
+   "y": 2223983.2
+  },
+  {
+   "id": "fort_bridger",
+   "name": "Fort Bridger",
+   "station": 1835300.0,
+   "x": -1190722.7,
+   "y": 2124910.2
+  },
+  {
+   "id": "soda_springs",
+   "name": "Soda Springs",
+   "station": 2081700.0,
+   "x": -1266017.8,
+   "y": 2288261.1
+  },
+  {
+   "id": "fort_hall",
+   "name": "Fort Hall",
+   "station": 2202700.0,
+   "x": -1341663.6,
+   "y": 2342662.5
+  },
+  {
+   "id": "three_island",
+   "name": "Three Island Crossing",
+   "station": 2511500.0,
+   "x": -1556935.1,
+   "y": 2375117.5
+  },
+  {
+   "id": "fort_boise",
+   "name": "Fort Boise",
+   "station": 2737900.0,
+   "x": -1670489.5,
+   "y": 2500079.1
+  },
+  {
+   "id": "farewell_bend",
+   "name": "Farewell Bend",
+   "station": 2808400.0,
+   "x": -1674582.2,
+   "y": 2556217.7
+  },
+  {
+   "id": "grande_ronde",
+   "name": "Grande Ronde Valley",
+   "station": 2971600.0,
+   "x": -1715330.0,
+   "y": 2682069.9
+  },
+  {
+   "id": "blue_mountains",
+   "name": "Blue Mountains Crossing",
+   "station": 3031300.0,
+   "x": -1740097.6,
+   "y": 2719463.7
+  },
+  {
+   "id": "the_dalles",
+   "name": "The Dalles",
+   "station": 3291900.0,
+   "x": -1942222.8,
+   "y": 2770647.0
+  },
+  {
+   "id": "barlow_pass",
+   "name": "Barlow Pass",
+   "station": 3397500.0,
+   "x": -1989579.5,
+   "y": 2747716.3
+  },
+  {
+   "id": "oregon_city",
+   "name": "Oregon City, Oregon",
+   "station": 3492200.0,
+   "x": -2056858.1,
+   "y": 2775292.1
+  }
+ ],
+ "biomes": [
+  {
+   "id": "tallgrass_prairie",
+   "from": 100.0
+  },
+  {
+   "id": "platte_valley",
+   "from": 574900.0
+  },
+  {
+   "id": "high_plains",
+   "from": 1022400.0
+  },
+  {
+   "id": "sagebrush_steppe",
+   "from": 1154400.0
+  },
+  {
+   "id": "snake_river_plain",
+   "from": 2202700.0
+  },
+  {
+   "id": "blue_mountains",
+   "from": 2808400.0
+  },
+  {
+   "id": "columbia_plateau",
+   "from": 3031300.0
+  },
+  {
+   "id": "cascade_forest",
+   "from": 3291900.0
+  }
+ ]
+}

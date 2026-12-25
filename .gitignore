@@ -1,0 +1,45 @@
+# Godot: the import cache and editor state are rebuilt on every machine.
+.godot/
+.import/
+*.translation
+export_credentials.cfg
+
+# Builds
+builds/
+build/
+*.pck
+*.zip
+*.apk
+
+# Do NOT ignore these. Everyone needs the same ones or assets break:
+!*.import
+!*.uid
+!export_presets.cfg
+
+# Tools
+tools/trail/.cache/
+__pycache__/
+*.blend[0-9]*
+
+# Mono / .NET, in case C# is added later
+.mono/
+data_*/
+mono_crash.*.json
+
+# Operating systems
+.DS_Store
+._*
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.directory
+.Trash-*
+*~
+*.swp
+*.tmp
+~$*
+
+# Editors
+.vscode/
+.idea/

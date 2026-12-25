@@ -1,0 +1,118 @@
+name: CI
+
+# Pull requests: run the smoke test and a trial export of every platform.
+# main: the same, then keep the builds as downloadable artifacts.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Keep in step with the container tags below and config/features in project.godot.
+  GODOT_VERSION: "4.8"
+
+jobs:
+  # The job names below are required by branch protection on main. If you
+  # rename one, update the protection rule too or pull requests will hang.
+  test:
+    name: Smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: barichello/godot-ci:4.8
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the engine matches the project
+        run: |
+          godot --version
+          godot --version | grep -q "^${GODOT_VERSION}\.stable"
+          grep -q "\"${GODOT_VERSION}\"" project.godot
+
+      - name: Import assets
+        shell: bash
+        run: |
+          set -o pipefail
+          godot --headless --import 2>&1 | tee "$RUNNER_TEMP/import.log"
+          if grep -E "SCRIPT ERROR|Parse Error|Failed loading resource" "$RUNNER_TEMP/import.log"; then exit 1; fi
+
+      - name: Check no .import or .uid files were left out
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          missing=$(git ls-files --others --exclude-standard)
+          if [ -n "$missing" ]; then
+            echo "::error::Commit these files that Godot generated: $missing"
+            exit 1
+          fi
+
+      - name: Play the game
+        shell: bash
+        run: |
+          set -o pipefail
+          timeout 300 godot --headless --fixed-fps 60 res://tests/smoke_test.tscn 2>&1 | tee "$RUNNER_TEMP/test.log"
+          if grep "SCRIPT ERROR" "$RUNNER_TEMP/test.log"; then exit 1; fi
+
+  export:
+    name: Export (${{ matrix.preset }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: barichello/godot-ci:4.8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - preset: Windows Desktop
+            folder: windows
+            file: Fjord.exe
+            pack: Fjord.exe
+          - preset: Web
+            folder: web
+            file: index.html
+            pack: index.pck
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up export templates
+        run: |
+          # The image keeps them in /root, but Actions changes HOME.
+          mkdir -p ~/.local/share/godot
+          ln -s /root/.local/share/godot/export_templates ~/.local/share/godot/export_templates
+          ls ~/.local/share/godot/export_templates/${GODOT_VERSION}.stable
+
+      - name: Export
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p "builds/${{ matrix.folder }}"
+          godot --headless --import
+          godot --headless --export-release "${{ matrix.preset }}" "builds/${{ matrix.folder }}/${{ matrix.file }}" 2>&1 | tee "$RUNNER_TEMP/export.log"
+          if grep -E "SCRIPT ERROR|Parse Error|ERROR: Project export" "$RUNNER_TEMP/export.log"; then exit 1; fi
+          test -s "builds/${{ matrix.folder }}/${{ matrix.file }}"
+          ls -lh "builds/${{ matrix.folder }}"
+
+      - name: Start the exported game
+        shell: bash
+        run: |
+          # From an empty folder, so only what was packed is available.
+          set -o pipefail
+          cd "$(mktemp -d)"
+          timeout 120 godot --headless --main-pack "$GITHUB_WORKSPACE/builds/${{ matrix.folder }}/${{ matrix.pack }}" --quit-after 300 2>&1 | tee "$RUNNER_TEMP/run.log"
+          if grep -E "SCRIPT ERROR|Failed loading|Cannot open file" "$RUNNER_TEMP/run.log"; then exit 1; fi
+
+      - name: Upload the playable build
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v7
+        with:
+          name: fjord-${{ matrix.folder }}-${{ github.sha }}
+          path: builds/${{ matrix.folder }}
+          if-no-files-found: error
+          retention-days: 30

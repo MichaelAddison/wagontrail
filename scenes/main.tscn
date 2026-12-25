@@ -1,0 +1,54 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://scripts/main.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/world.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/daylight.gd" id="3"]
+[ext_resource type="Script" path="res://scripts/camera_rig.gd" id="4"]
+[ext_resource type="Script" path="res://scripts/hud.gd" id="5"]
+[ext_resource type="PackedScene" path="res://scenes/wagon.tscn" id="6"]
+[ext_resource type="PackedScene" path="res://scenes/player.tscn" id="7"]
+
+[sub_resource type="StandardMaterial3D" id="drop_material"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(0.8, 0.86, 0.95, 0.35)
+
+[sub_resource type="BoxMesh" id="drop"]
+material = SubResource("drop_material")
+size = Vector3(0.007, 0.4, 0.007)
+
+[node name="Main" type="Node3D"]
+script = ExtResource("1")
+
+[node name="World" type="Node3D" parent="."]
+script = ExtResource("2")
+
+[node name="Daylight" type="WorldEnvironment" parent="."]
+script = ExtResource("3")
+
+[node name="Sun" type="DirectionalLight3D" parent="Daylight"]
+shadow_enabled = true
+shadow_blur = 1.4
+directional_shadow_max_distance = 260.0
+directional_shadow_blend_splits = true
+
+[node name="Rain" type="GPUParticles3D" parent="Daylight"]
+emitting = false
+amount = 4000
+lifetime = 0.9
+visibility_aabb = AABB(-30, -30, -30, 60, 60, 60)
+draw_pass_1 = SubResource("drop")
+
+[node name="Wagon" parent="." instance=ExtResource("6")]
+
+[node name="Player" parent="." instance=ExtResource("7")]
+
+[node name="Camera" type="Camera3D" parent="."]
+current = true
+fov = 62.0
+near = 0.15
+far = 60000.0
+script = ExtResource("4")
+
+[node name="Hud" type="CanvasLayer" parent="."]
+script = ExtResource("5")
