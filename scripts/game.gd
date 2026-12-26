@@ -8,6 +8,8 @@ signal message(text: String)
 signal halted(reason: String)
 signal bandits_spotted
 signal journey_ended(won: bool)
+signal hurt_by(cause: String)
+signal fainted(cause: String)
 
 ## Wagons covered roughly this much a day. In long haul the calendar follows
 ## the odometer, so the whole trail takes about 145 days.
@@ -23,6 +25,11 @@ const GOODS := {  # price in dollars, per-purchase amount
 	"tools": {"name": "Tools (kits)", "price": 15.0, "lot": 1},
 	"trade_goods": {"name": "Trade goods", "price": 5.0, "lot": 1},
 }
+## Gathered on foot, not sold in stores. Forts will buy hides.
+const FINDS := {
+	"firewood": {"name": "Firewood (armfuls)"}, "herbs": {"name": "Yarrow (handfuls)"}, "hides": {"name": "Hides"},
+}
+const HIDE_PRICE := 4.0
 const ILLNESSES := ["cholera", "dysentery", "mountain fever", "measles"]
 const WEATHER := {  # haze multiplier, light, wagon speed
 	"clear": {"name": "Clear", "haze": 1.0, "light": 1.0, "speed": 1.0},
@@ -39,6 +46,14 @@ var weather := "clear"
 var broken := false
 var station := 130.0
 var over := false
+## What the party has done off the road, all saved.
+var taken := {}    # things gathered and places used up
+var spotted := {}  # places noticed, shown on the compass
+var visited := {}  # id -> kind, places walked to
+var tally := {}    # animal or "fish" -> how many
+var pages: Array = []  # diary pages found, by index in Story.PAGES
+var carved := 0
+var dog := false
 var save_path := "user://journey.json"
 var rng := RandomNumberGenerator.new()
 
@@ -53,6 +68,8 @@ func reset() -> void:
 	supplies = {}
 	for id: String in GOODS:
 		supplies[id] = 0
+	for id: String in FINDS:
+		supplies[id] = 0
 	party = []
 	for n in ["You", "Abigail", "Josiah", "Clara"]:
 		party.append({"name": n, "health": 100.0, "illness": ""})
@@ -61,6 +78,13 @@ func reset() -> void:
 	broken = false
 	station = 130.0
 	over = false
+	taken = {}
+	spotted = {}
+	visited = {}
+	tally = {}
+	pages = []
+	carved = 0
+	dog = false
 
 
 # --- time -------------------------------------------------------------------
@@ -199,11 +223,95 @@ func treat() -> void:
 
 func find(id: String, amount: int, text: String) -> void:
 	supplies[id] += amount
-	message.emit(text)
+	if text != "":
+		message.emit(text)
+
+
+## Adds several things at once, "money" included, and says what they were.
+func gain(things: Dictionary) -> String:
+	var said := []
+	for id: String in things:
+		if id == "money":
+			money += things[id]
+		else:
+			supplies[id] += things[id]
+		said.append(amount(id, things[id]))
+	return " and ".join(said)
+
+
+## An amount in words, such as "2 hides".
+func amount(id: String, n: int) -> String:
+	const WORDS := {"food": ["lb of food", "lb of food"], "clothing": ["set of clothing", "sets of clothing"],
+		"ammunition": ["round", "rounds"], "medicine": ["dose of medicine", "doses of medicine"],
+		"spare_parts": ["spare wagon part", "spare wagon parts"], "tools": ["kit of tools", "kits of tools"],
+		"trade_goods": ["bundle of trade goods", "bundles of trade goods"], "firewood": ["armful of firewood", "armfuls of firewood"],
+		"herbs": ["handful of yarrow", "handfuls of yarrow"], "hides": ["hide", "hides"]}
+	return "$%d" % n if id == "money" else "%d %s" % [n, WORDS[id][0 if n == 1 else 1]]
+
+
+## Things that do everyone good: rest, clean water, company.
+func comfort(health: float) -> void:
+	for p: Dictionary in alive():
+		p.health = minf(p.health + health, 100.0)
+
+
+## Harm to whoever is out exploring. It can lay them low but not kill them.
+func hurt(health: float, cause: String) -> void:
+	if over or alive().is_empty():
+		return
+	var p: Dictionary = alive()[0]
+	p.health -= health
+	hurt_by.emit(cause)
+	if p.health < 6.0:
+		p.health = 14.0
+		fainted.emit(cause)
+
+
+func count(what: String) -> void:
+	tally[what] = tally.get(what, 0) + 1
+
+
+## Crafting at the fire. Each returns what happened.
+func brew() -> String:
+	if supplies.herbs < 3:
+		return "It takes three handfuls of yarrow to make a dose."
+	supplies.herbs -= 3
+	supplies.medicine += 1
+	return "The yarrow steeps until it is black. One dose of medicine."
+
+
+func sew() -> String:
+	if supplies.hides < 3:
+		return "It takes three hides to make a coat."
+	supplies.hides -= 3
+	supplies.clothing += 1
+	return "By the last of the light, one good warm coat."
+
+
+func carve() -> String:
+	if supplies.tools <= 0 or supplies.firewood < 4:
+		return "You need tools, and four armfuls of wood to choose from."
+	supplies.firewood -= 4
+	supplies.spare_parts += 1
+	return "You shape a spare part, and burn the mistakes."
+
+
+func stew() -> String:
+	var need := alive().size() * 2
+	if supplies.food < need:
+		return "There is not enough food for a proper supper."
+	supplies.food -= need
+	comfort(7.0)
+	return "A hot supper. Everyone sits a little closer to the fire."
+
+
+func sell_hides() -> void:
+	money += supplies.hides * HIDE_PRICE
+	supplies.hides = 0
 
 
 func robbed() -> void:
-	var had := supplies.keys().filter(func(k: String) -> bool: return supplies[k] > 0)
+	var had := GOODS.keys().filter(func(k: String) -> bool: return supplies[k] > 0)
 	if had.is_empty():
 		message.emit("The bandits find nothing worth taking.")
 		return
@@ -228,7 +336,8 @@ func _end(won: bool) -> void:
 func save() -> void:
 	var f := FileAccess.open(save_path, FileAccess.WRITE)
 	f.store_string(JSON.stringify({"money": money, "supplies": supplies, "party": party,
-		"days": days, "weather": weather, "broken": broken, "station": station}))
+		"days": days, "weather": weather, "broken": broken, "station": station,
+		"taken": taken, "spotted": spotted, "visited": visited, "tally": tally, "pages": pages, "carved": carved, "dog": dog}))
 
 
 func has_save() -> bool:
@@ -243,6 +352,15 @@ func load_save() -> bool:
 	money = data.money
 	for id: String in GOODS:
 		supplies[id] = int(data.supplies.get(id, 0))  # JSON turns ints into floats
+	for id: String in FINDS:
+		supplies[id] = int(data.supplies.get(id, 0))
+	taken = data.get("taken", {})
+	spotted = data.get("spotted", {})
+	visited = data.get("visited", {})
+	tally = data.get("tally", {})
+	pages = data.get("pages", []).map(func(n: float) -> int: return int(n))
+	carved = int(data.get("carved", 0))
+	dog = data.get("dog", false)
 	party = data.party
 	days = data.days
 	weather = data.weather if data.weather in WEATHER else "clear"

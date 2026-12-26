@@ -172,6 +172,13 @@ func place(s: float, d: float) -> Vector3:
 	return to_local(x, y, ground(x, y, c[2], d))
 
 
+## Ground elevation at (s, d), before any place levels it.
+func ground_at(s: float, d: float) -> float:
+	var c := at(s)
+	var t := direction(s)
+	return ground(c[0] + t.y * d, c[1] - t.x * d, c[2], d)
+
+
 ## [s, d] for a scene position.
 func locate(pos: Vector3, near_s: float) -> PackedFloat64Array:
 	return project(pos.x + origin_x, origin_y - pos.z, near_s)

@@ -3,7 +3,9 @@ extends Node
 ##   godot res://tests/capture.tscn -- --mile=635 --hour=18.5 --out=shot.png
 ## Options: --weather=storm  --yaw=30  --pitch=-5  --distance=11  --foot
 ##          --look=chimney_rock  (a landmark id, or world metres as x,y)
-##          --ui=title or --ui=store
+##          --ui=title, store, journal, page or ending  --clean (no text on screen)
+##          --site=cabin  (walks up to the nearest place of that kind)
+##          --play (as in play, with the compass)  --aim  --camp  --dog  --back=8 (metres short of the site)
 
 
 func _ready() -> void:
@@ -16,9 +18,25 @@ func _ready() -> void:
 	main.hud.close_panel()
 	Game.days = float(opt.hour) / 24.0 + 40.0
 	Game.weather = opt.weather
-	main.go_to(float(opt.mile) * Trail.MILE)
-	if opt.has("foot"):
+	Game.dog = opt.has("dog")
+	var site := {}
+	if opt.has("site"):
+		for found: Dictionary in Sites.between(float(opt.mile) * Trail.MILE, Trail.length):
+			if found.kind == opt.site:
+				site = found
+				break
+		print("site ", site)
+	main.go_to(site.get("s", float(opt.mile) * Trail.MILE))
+	if opt.has("foot") or opt.has("camp") or not site.is_empty():
 		main._step_down()
+	if not site.is_empty():
+		var back := float(opt.get("back", "11"))
+		main.player.global_position = main.world.spot(site.s + 2.0, site.d - signf(site.d) * back)
+		main.player.station = site.s
+		main.camera.yaw = Trail.yaw(site.s) + (-PI / 2 if site.d > 0 else PI / 2)
+	if opt.has("camp"):
+		Game.supplies.firewood = 5
+		main.make_camp()
 	main.camera.yaw += deg_to_rad(float(opt.yaw))
 	if opt.has("look"):
 		var x := 0.0
@@ -35,10 +53,22 @@ func _ready() -> void:
 		print("looking %.1f km away, ground there %.0f m, here %.0f m" % [
 			Vector2(to.x, to.z).length() / 1000.0, Trail.dem(x, y), main.wagon.global_position.y])
 	main.camera.pitch = deg_to_rad(float(opt.pitch))
-	main.camera.distance = float(opt.distance) if not opt.has("foot") else 5.0
+	if opt.has("clean"):
+		main.hud.hide()
+	main.camera.distance = float(opt.distance) if not main.on_foot else 7.5 if main.camping else 5.0
 	match opt.get("ui", ""):
 		"title": main.hud.show_title()
+		"page": main.tell(Story.PAGES[0].title, Story.PAGES[0].text, [])
+		"ending":
+			Game.pages = range(Story.PAGES.size())
+			Game.dog = true
+			main.hud.show_ending(true)
+		"journal": main.hud.show_journal(main.resume)
 		"store": main.hud.show_store("Independence Outfitters", 1.0)
+	if opt.has("play"):
+		main.playing = true
+	if opt.has("aim"):
+		Input.action_press("aim")
 	while not main.world.is_ready():
 		await get_tree().process_frame
 	await get_tree().create_timer(2.0).timeout
